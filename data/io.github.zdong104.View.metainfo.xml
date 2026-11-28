@@ -79,6 +79,16 @@
     <keyword>STL</keyword>
   </keywords>
   <releases>
+    <release version="0.3.2" date="2026-11-28">
+      <description>
+        <p>PDF text selection scrolls across pages, and Shift+click extends it.</p>
+        <ul>
+          <li>Dragging a text selection past the top or bottom edge of the window keeps scrolling, and the selection continues across pages.</li>
+          <li>Shift+click (or Shift+drag) extends the selection from where it started, even across pages.</li>
+          <li>Ctrl+C copies everything selected in page order, and highlighting a multi-page selection marks every page; one undo removes it all.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-11-23">
       <description>
         <p>Copy and paste markup in images, and undo survives saving.</p>

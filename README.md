@@ -16,11 +16,11 @@
 sudo snap install view --edge && sudo snap connect view:raw-input
 ```
 
-## What's new in 0.3.1
+## What's new in 0.3.2
 
-- **Copy and paste markup in images.** Text boxes, shapes and other annotations in the image viewer can now be copied, cut and pasted with Ctrl+C, Ctrl+X and Ctrl+V. The copy lands slightly offset and is selected, ready to move. Copying a text box also puts its text on the clipboard. If you copied an image more recently, Ctrl+V still opens it as a new document.
-- **Saving a PDF always saves the whole document.** Ctrl+S and the Save button used to save only the pages selected in the sidebar. They now always save every page. To save some pages, use **Save Selected Pages as New PDF…** in the menu or by right-clicking. This also applies to the Chrome extension.
-- **Undo and redo survive saving.** In PDFs and images, you can still undo after saving, until you close the file. For example, a page you deleted and saved can be brought back.
+- **PDF text selection scrolls and spans pages.** Dragging a selection past the top or bottom edge of the window now keeps scrolling, and the selection continues onto the next pages.
+- **Shift+click extends the selection.** Shift+click (or Shift+drag) extends the selection from where you started, even across pages.
+- **Copy and highlight multi-page selections.** Ctrl+C copies everything selected, in page order. Highlighting a selection that spans several pages marks every page, and one undo removes it all.
 
 Earlier changes are listed on the [Releases](https://github.com/Zdong104/View/releases) page.
 
@@ -109,22 +109,22 @@ Earlier changes are listed on the [Releases](https://github.com/Zdong104/View/re
 
 ### Ubuntu / Debian (.deb)
 
-Download [`view_0.3.1_all.deb`](https://github.com/Zdong104/View/releases/download/v0.3.1/view_0.3.1_all.deb) (or grab it from the [Releases page](https://github.com/Zdong104/View/releases)), then:
+Download [`view_0.3.2_all.deb`](https://github.com/Zdong104/View/releases/download/v0.3.2/view_0.3.2_all.deb) (or grab it from the [Releases page](https://github.com/Zdong104/View/releases)), then:
 
 ```bash
-sudo apt install ./view_0.3.1_all.deb
+sudo apt install ./view_0.3.2_all.deb
 ```
 
 Or in one go:
 
 ```bash
-wget https://github.com/Zdong104/View/releases/download/v0.3.1/view_0.3.1_all.deb && sudo apt install ./view_0.3.1_all.deb
+wget https://github.com/Zdong104/View/releases/download/v0.3.2/view_0.3.2_all.deb && sudo apt install ./view_0.3.2_all.deb
 ```
 
 `apt` is recommended because it also installs the dependencies. If you prefer `dpkg`:
 
 ```bash
-sudo dpkg -i view_0.3.1_all.deb && sudo apt -f install
+sudo dpkg -i view_0.3.2_all.deb && sudo apt -f install
 ```
 
 ### Snap
@@ -145,9 +145,9 @@ The .deb installs that menu item for you when `python3-nautilus` is present (`ap
 
 ### Windows (**experimental**)
 
-Download [`View-Setup-0.3.1.exe`](https://github.com/Zdong104/View/releases/download/v0.3.1/View-Setup-0.3.1.exe) (installer) or [`View-0.3.1-windows-portable.zip`](https://github.com/Zdong104/View/releases/download/v0.3.1/View-0.3.1-windows-portable.zip) (no install). It is tested on a real Windows 11 laptop, but feedback is still very welcome. Touchpad signing works like on Linux: click the box or press **Space** and sign with one finger, no clicking. It needs a Precision Touchpad (most laptops since 2016); otherwise draw with the mouse or a pen.
+Download [`View-Setup-0.3.2.exe`](https://github.com/Zdong104/View/releases/download/v0.3.2/View-Setup-0.3.2.exe) (installer) or [`View-0.3.2-windows-portable.zip`](https://github.com/Zdong104/View/releases/download/v0.3.2/View-0.3.2-windows-portable.zip) (no install). It is tested on a real Windows 11 laptop, but feedback is still very welcome. Touchpad signing works like on Linux: click the box or press **Space** and sign with one finger, no clicking. It needs a Precision Touchpad (most laptops since 2016); otherwise draw with the mouse or a pen.
 
-**Updating from 0.1.6–0.1.9:** in those versions the background screenshot watcher kept View's files open, so Setup could stop without a message. The 0.2.0 installer stops the watcher itself, also when an older View starts the update. If an update still doesn't go through, end the background **View** process in Task Manager (or run `taskkill /F /IM View.exe`), then run `View-Setup-0.3.1.exe` again.
+**Updating from 0.1.6–0.1.9:** in those versions the background screenshot watcher kept View's files open, so Setup could stop without a message. The 0.2.0 installer stops the watcher itself, also when an older View starts the update. If an update still doesn't go through, end the background **View** process in Task Manager (or run `taskkill /F /IM View.exe`), then run `View-Setup-0.3.2.exe` again.
 
 The **first start after installing** can take 20 seconds or more while Windows checks each new file (the build isn't code-signed yet, see below). Later starts take about a second.
 
@@ -159,7 +159,7 @@ Text recognition (OCR) and translation each run in a small helper program, `ocr\
 
 View is also supported in Chrome as an extension.
 
-1. Download [`view-chrome-0.3.1.zip`](https://github.com/Zdong104/View/releases/download/v0.3.1/view-chrome-0.3.1.zip) and unzip it.
+1. Download [`view-chrome-0.3.2.zip`](https://github.com/Zdong104/View/releases/download/v0.3.2/view-chrome-0.3.2.zip) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
 3. To open local files, click **Details** on View and turn on **Allow access to file URLs**.
 

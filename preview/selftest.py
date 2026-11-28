@@ -76,6 +76,19 @@ def _make_fixtures(d):
     cr.show_text("View selftest")
     surf.finish()
     paths["pdf"] = p
+    # PDF: three pages of numbered lines, for selecting text across pages
+    p = os.path.join(d, "pages.pdf")
+    surf = cairo.PDFSurface(p, 298, 420)
+    cr = cairo.Context(surf)
+    cr.select_font_face("Sans")
+    cr.set_font_size(14)
+    for i in range(3):
+        for j in range(PAGES_LINES):
+            cr.move_to(20, 40 + 30 * j)
+            cr.show_text(f"page{i} line{j} text")
+        cr.show_page()
+    surf.finish()
+    paths["pdf_pages"] = p
     # PNG
     p = os.path.join(d, "sample.png")
     im = Image.new("RGB", (160, 100), (240, 240, 240))
@@ -293,6 +306,211 @@ def _image_crop(d):
             raise RuntimeError(f"{ext}: frame colours changed")
         done.append(ext[1:].upper())
     return "PNG, JPEG, animated " + " + ".join(done)
+
+
+PAGES_LINES = 5             # lines on each page of pages.pdf, baselines 40 + 30 j
+
+
+def _ui_pdf_select(app, path, pump):
+    """Text selection in the PDF viewer: a drag from page 0 to page 1 (and
+    back), autoscroll while the pointer is held past the bottom edge, Shift+
+    click extending from a plain click's anchor across pages, copy, markup
+    on each page, double-click selecting a word."""
+    from gi.repository import Gdk, Gio
+    from .app import MainWindow
+    win = MainWindow(app)
+    win.set_default_size(900, 640)
+    win.present()
+    try:
+        win.load_files("pdf", [Gio.File.new_for_path(path)])
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not (
+                win.viewer is not None and win.viewer._loaded and win.viewer.canvas.rects
+                and win.viewer.canvas.view_h > 0):
+            pump(0.1)
+        v = win.viewer
+        c = v.canvas
+        if v is None or len(v.pages) != 3:
+            raise RuntimeError("pages.pdf did not load")
+        pump(0.3)
+
+        def at(pos, j, x=18.0):
+            """Widget point on line j of a page (any distance off screen)."""
+            return c.doc_to_widget(pos, x, 40 + 30 * j - 5)
+
+        def drag(p0, p1, state=0):
+            if not v.canvas_press(*p0, state):
+                raise RuntimeError(f"press at {p0} not taken")
+            v.canvas_drag(*p1, state)
+            v.canvas_release(*p1)
+
+        def check(want_pages, has, lacks):
+            ts = v.text_sel
+            if ts is None:
+                raise RuntimeError(f"nothing selected (wanted pages {want_pages})")
+            if sorted(ts["rects"]) != want_pages:
+                raise RuntimeError(f"selection on pages {sorted(ts['rects'])} != {want_pages}")
+            t = ts["text"]
+            missing = [w for w in has if w not in t]
+            extra = [w for w in lacks if w in t]
+            if missing or extra:
+                raise RuntimeError(f"selected {t!r}: missing {missing}, extra {extra}")
+            return t
+
+        def lines(i, js):
+            return [f"page{i} line{j}" for j in js]
+
+        L = PAGES_LINES
+        # drag from line 2 of page 0 to the middle of line 1 of page 1
+        c._configure(0, 0)
+        drag(at(0, 2), at(1, 1, 90))
+        v._autoscroll_stop()
+        t = check([0, 1], lines(0, range(2, L)) + lines(1, [0]) + ["page1 line"],
+                  lines(0, [0, 1]) + lines(1, range(2, L)) + ["page2"])
+        if t.index("page0 line4") > t.index("page1 line0"):
+            raise RuntimeError(f"pages out of order: {t!r}")
+        # the same, dragged upwards
+        drag(at(1, 1, 90), at(0, 2))
+        v._autoscroll_stop()
+        check([0, 1], lines(0, range(2, L)) + lines(1, [0]), lines(0, [0, 1]) + lines(1, [2]))
+        # copy
+        got = []
+        v.copy()
+        v.get_clipboard().read_text_async(None, lambda cb, r: got.append(cb.read_text_finish(r)))
+        end = time.monotonic() + 3
+        while not got and time.monotonic() < end:
+            pump(0.05)
+        if not got or got[0] != v.text_sel["text"] or "text\npage1 line0" not in got[0]:
+            raise RuntimeError(f"copied {got!r}")
+        # one highlight per page, one undo step
+        v._markup_selection("highlight")
+        n = [len([it for it in v.pages[i].items if it.kind == "highlight"]) for i in range(3)]
+        if n != [1, 1, 0]:
+            raise RuntimeError(f"highlights per page {n}")
+        v.undo()
+        pump(0.2)
+        n = [len(v.pages[i].items) for i in range(3)]
+        if n != [0, 0, 0]:
+            raise RuntimeError(f"undo left markup {n}")
+
+        # autoscroll: hold the pointer below the view without moving it
+        c._configure(0, 0)
+        pump(0.1)
+        p = at(0, 1)
+        v.canvas_press(*p, 0)
+        v.canvas_drag(p[0], c.view_h + 40, 0)
+        if not v._autoscroll_id:
+            raise RuntimeError("autoscroll did not start past the bottom edge")
+        vv0, b0 = c.vv(), v.text_sel["b"]
+        pump(0.25)
+        vv1 = c.vv()
+        pump(0.25)
+        vv2, b2 = c.vv(), v.text_sel["b"]
+        if not (vv0 < vv1 < vv2):
+            raise RuntimeError(f"view did not keep scrolling: {vv0:.0f} {vv1:.0f} {vv2:.0f}")
+        if b2 == b0 or (b2[0], b2[2]) <= (b0[0], b0[2]):
+            raise RuntimeError(f"selection did not follow the scroll: {b0} -> {b2}")
+        # (a single tick, as the timer runs it)
+        vv3 = c.vv()
+        v._autoscroll_tick()
+        if not c.vv() > vv3:
+            raise RuntimeError("autoscroll tick did not move the view")
+        # near the edge scrolls slower than far past it
+        v._drag_xy = (p[0], c.view_h - 5)
+        slow = v._autoscroll_speed()[1]
+        v._drag_xy = (p[0], c.view_h + 200)
+        fast = v._autoscroll_speed()[1]
+        if not 0 < slow < fast:
+            raise RuntimeError(f"autoscroll speeds {slow} / {fast}")
+        v._drag_xy = (p[0], c.view_h + 40)
+        v.canvas_release(p[0], c.view_h + 40)
+        if v._autoscroll_id:
+            raise RuntimeError("autoscroll still running after release")
+        vv4 = c.vv()
+        pump(0.15)
+        if c.vv() != vv4:
+            raise RuntimeError("view still scrolling after release")
+        scrolled = vv2 - vv0
+        if v.text_sel is None or 0 not in v.text_sel["rects"]:
+            raise RuntimeError("autoscrolled selection lost on release")
+        # one page at a time: autoscroll goes on to the next page
+        v._set_view_mode("single")
+        v.goto_page(0)
+        pump(0.2)
+        p = at(0, 1)
+        v.canvas_press(*p, 0)
+        v.canvas_drag(p[0], c.view_h + 60, 0)
+        end = time.monotonic() + 6
+        while v.current == 0 and time.monotonic() < end:
+            pump(0.05)
+        pump(0.1)
+        v.canvas_release(p[0], c.view_h + 60)
+        if v.current != 1 or v.text_sel is None or sorted(v.text_sel["rects"])[:2] != [0, 1]:
+            raise RuntimeError(f"single page: on page {v.current}, selection "
+                               f"{v.text_sel and sorted(v.text_sel['rects'])}")
+        v._set_view_mode("continuous")
+        pump(0.2)
+        # pointer back inside the view: no autoscroll
+        c._configure(0, 0)
+        p = at(0, 1)
+        v.canvas_press(*p, 0)
+        v.canvas_drag(p[0], c.view_h / 2, 0)
+        if v._autoscroll_id:
+            raise RuntimeError("autoscroll with the pointer inside the view")
+        v.canvas_release(p[0], c.view_h / 2)
+
+        # Shift+click: a plain click sets the anchor, Shift+click on another
+        # page extends to there, again moves the end, the anchor stays
+        c._configure(0, 0)
+        pump(0.05)
+        p = at(0, 3)
+        v.canvas_press(*p, 0)
+        v.canvas_release(*p)
+        if v.text_sel is not None or v._sel_anchor is None:
+            raise RuntimeError(f"plain click: {v.text_sel}, anchor {v._sel_anchor}")
+        v.goto_page(2)
+        pump(0.1)
+        shift = Gdk.ModifierType.SHIFT_MASK
+        q = at(2, 1, 90)
+        if not v.canvas_press(*q, shift):
+            raise RuntimeError("Shift+click not taken")
+        v.canvas_release(*q)
+        check([0, 1, 2], lines(0, [3, 4]) + lines(1, range(L)) + lines(2, [0]),
+              lines(0, [0, 1, 2]) + lines(2, [2]))
+        a0 = v.text_sel["a"]
+        q = at(1, 2, 90)
+        v.canvas_press(*q, shift)
+        v.canvas_release(*q)
+        check([0, 1], lines(0, [3, 4]) + lines(1, [0, 1]), lines(1, [3]) + ["page2"])
+        if v.text_sel["a"] != a0:
+            raise RuntimeError("Shift+click moved the anchor")
+        # Shift+click before the anchor selects backwards from it
+        q = at(0, 1)
+        v.canvas_press(*q, shift)
+        v.canvas_release(*q)
+        check([0], lines(0, [1, 2]), lines(0, [0, 4]) + ["page1"])
+        # Shift+drag extends from the anchor too
+        c._configure(0, 0)
+        q0, q1 = at(0, 4), at(1, 0, 90)
+        v.canvas_press(*q0, shift)
+        v.canvas_drag(*q1, shift)
+        v.canvas_release(*q1)
+        v._autoscroll_stop()
+        check([0, 1], lines(0, [3, 4]) + ["page1"], lines(0, [2]) + lines(1, [1]))
+        # double-click selects a word
+        c._configure(0, 0)
+        p = at(0, 2, 40)
+        v.canvas_press(*p, 0)
+        v.canvas_multi_click(*p, 2, 0)
+        v.canvas_release(*p)
+        if v.text_sel is None or v.text_sel["text"].strip() != "page0":
+            raise RuntimeError(f"double-click selected {v.text_sel and v.text_sel['text']!r}")
+        v._escape()
+        return f"pages 0-1 both ways, autoscroll {scrolled:.0f} px in 0.5 s, Shift+click"
+    finally:
+        win._confirmed_close = True
+        win.destroy()
+        pump(0.2)
 
 
 def _ui_crop(v, pump):
@@ -1260,6 +1478,13 @@ def _ui(paths, res, shots=None):
                 win._confirmed_close = True
                 win.destroy()
                 pump(0.2)
+            try:
+                res.ok("ui: PDF text selection (pages, autoscroll, Shift+click)",
+                       _ui_pdf_select(app, paths["pdf_pages"], pump))
+            except Exception as e:  # noqa: BLE001
+                if os.environ.get("PREVIEW_SELFTEST_TRACE"):
+                    traceback.print_exc()
+                res.fail("ui: PDF text selection", f"{type(e).__name__}: {e}")
             try:
                 res.ok("ui: Markdown table widths (Chinese)", _ui_cjk_table(pump, shots))
             except Exception as e:  # noqa: BLE001

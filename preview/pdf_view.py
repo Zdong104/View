@@ -317,7 +317,15 @@ class PdfViewer(Viewer):
         self._boxes = set()
         self._render_idle = 0
         self._search = None
-        self.text_sel = None            # {"pos", "p0", "p1", "rects", "text"}
+        # text selection: anchor "a" and focus "b" as (pos, x, y) in the page's
+        # display frame, "rects" {pos: [rects]} of the pages it covers, the
+        # copied "text"; see _sel_update
+        self.text_sel = None
+        self._sel_anchor = None         # (pos, x, y) of the last plain click, for Shift+click
+        self._drag_xy = None            # last pointer position of a text drag (widget px)
+        self._autoscroll_id = 0
+        self._autoscroll_t = None
+        self._autoscroll_flip = 0.0
         self._press = None
         self._fields = {}               # (src, index) -> [field dicts]
         self._links = {}                # (src, index) -> [link dicts]
@@ -382,6 +390,7 @@ class PdfViewer(Viewer):
         self.canvas.queue_draw()
 
     def do_unroot(self):
+        self._autoscroll_stop()
         if self.mk.pad is not None:
             self.mk.pad.stop()
         Gtk.Widget.do_unroot(self)
@@ -902,7 +911,7 @@ class PdfViewer(Viewer):
     def _activate_doc(self, di, pos=0):
         self.active = di
         self.mk.select(None)
-        self.text_sel = None
+        self.text_sel = self._sel_anchor = None
         self._search_reset()
         self.current = max(0, min(pos, len(self.pages) - 1))
         self._recompute_sizes()
@@ -1188,8 +1197,8 @@ class PdfViewer(Viewer):
                     for f in fields:
                         fx, fy, fw, fh = self._from_poppler_rect(ref, *f["rect"])
                         s.append_color(tint, R(x + fx * z, y + fy * z, fw * z, fh * z))
-            if self.text_sel and self.text_sel["pos"] == pos:
-                for rx, ry, rw, rh in self.text_sel["rects"]:
+            if self.text_sel and pos in self.text_sel["rects"]:
+                for rx, ry, rw, rh in self.text_sel["rects"][pos]:
                     s.append_color(sel_col, R(x + rx * z, y + ry * z, rw * z, rh * z))
             need_mk = ref.items or (self.mk.selected and self.mk.selected[0] == pos) or \
                 (self.mk._preview and self.mk._preview[0] == pos) or \
@@ -1504,15 +1513,30 @@ class PdfViewer(Viewer):
             return False
         if self.mk.on_press(x, y, 1, state):
             self._press = "mk"
-            self.text_sel = None
+            self.text_sel = self._sel_anchor = None
             return True
         hit = self.canvas.page_hit(x, y)
         if self._explicit_sel and hit:
             self.sel.unselect_all()
+        if self.mk.tool == "select" and state & Gdk.ModifierType.SHIFT_MASK:
+            # Shift+click / Shift+drag: extend from the anchor, across pages
+            ts = self.text_sel
+            anchor = ts["a"] if ts else self._sel_anchor
+            focus = self._sel_point(x, y)
+            if anchor is not None and anchor[0] < len(self.pages) and focus is not None:
+                if ts is None:
+                    ts = self.text_sel = self._new_sel(anchor)
+                ts["b"] = focus
+                self._sel_update(ts)
+                self._press = "text"
+                self._drag_xy = (x, y)
+                self.canvas.queue_draw()
+                return True
         if hit is None or self.mk.tool != "select":
             if self.text_sel:
                 self.text_sel = None
                 self.canvas.queue_draw()
+            self._sel_anchor = None
             return False
         pos, px, py = hit
         if not self.compact:
@@ -1524,8 +1548,10 @@ class PdfViewer(Viewer):
         link = self._link_at(pos, px, py)
         if link is not None:
             self._link_press = (link, x, y)
-        self.text_sel = {"pos": pos, "p0": (px, py), "p1": (px, py), "rects": [], "text": ""}
+        self._sel_anchor = (pos, px, py)
+        self.text_sel = self._new_sel(self._sel_anchor)
         self._press = "text"
+        self._drag_xy = (x, y)
         self.canvas.queue_draw()
         return True
 
@@ -1538,13 +1564,13 @@ class PdfViewer(Viewer):
                 if abs(x - x0) + abs(y - y0) <= 4:
                     return      # still a click on the link, not a selection
                 self._link_press = None
-            ts = self.text_sel
-            px, py = self.mk_to_page(ts["pos"], x, y)
-            ts["p1"] = (px, py)
-            ts["text"], ts["rects"] = self._select_text(ts["pos"], *ts["p0"], px, py)
-            self.canvas.queue_draw()
+            self._drag_xy = (x, y)
+            self._sel_extend(x, y)
+            self._autoscroll_start()
 
     def canvas_release(self, x, y):
+        self._autoscroll_stop()
+        self._drag_xy = None
         link, self._link_press = (self._link_press or (None,))[0], None
         if self._press == "mk":
             self.mk.on_release(x, y)
@@ -1557,11 +1583,12 @@ class PdfViewer(Viewer):
         elif self._press == "text" and self.text_sel:
             ts = self.text_sel
             if not ts["rects"]:
-                pos = ts["pos"]
+                # (a plain click: no selection, but the anchor stays for Shift+click)
                 self.text_sel = None
-                moved = abs(ts["p1"][0] - ts["p0"][0]) + abs(ts["p1"][1] - ts["p0"][1])
-                if moved > 3 and not self._page_has_text(self.pages[pos]):
-                    self._offer_ocr(pos)
+                (pa, xa, ya), (pb, xb, yb) = ts["a"], ts["b"]
+                moved = pa != pb or abs(xb - xa) + abs(yb - ya) > 3
+                if moved and not self._page_has_text(self.pages[pa]):
+                    self._offer_ocr(pa)
             self.canvas.queue_draw()
         self._press = None
 
@@ -1575,10 +1602,12 @@ class PdfViewer(Viewer):
             return
         pos, px, py = hit
         style = Poppler.SelectionStyle.WORD if n == 2 else Poppler.SelectionStyle.LINE
-        text, rects = self._select_text(pos, px, py, px, py, style)
-        if rects:
-            self.text_sel = {"pos": pos, "p0": (px, py), "p1": (px, py),
-                             "rects": rects, "text": text}
+        ts = self._new_sel((pos, px, py), style)
+        self._sel_update(ts)
+        if ts["rects"]:
+            # (a drag that goes on from here extends by words / lines)
+            self.text_sel = ts
+            self._sel_anchor = ts["a"]
             self.canvas.queue_draw()
 
     def canvas_context_menu(self, x, y):
@@ -1657,8 +1686,14 @@ class PdfViewer(Viewer):
     def _select_text(self, pos, x0, y0, x1, y1, style=Poppler.SelectionStyle.GLYPH):
         """Text between two display-frame points -> (text, rects)."""
         ref = self.pages[pos]
+        return self._select_pp(pos, self._to_poppler(ref, x0, y0),
+                               self._to_poppler(ref, x1, y1), style)
+
+    def _select_pp(self, pos, a, b, style=Poppler.SelectionStyle.GLYPH):
+        """Text between two points in Poppler's (unrotated) page frame ->
+        (text, rects in the display frame)."""
+        ref = self.pages[pos]
         k = (ref.src, ref.index)
-        a, b = self._to_poppler(ref, x0, y0), self._to_poppler(ref, x1, y1)
         if not self._page_has_text(ref):
             if k in self.ocr_lines:
                 return self._select_ocr(ref, a, b)
@@ -1717,13 +1752,148 @@ class PdfViewer(Viewer):
             rects.append(self._from_poppler_rect(ref, x0, ly0, x1 - x0, ly1 - ly0))
         return "\n".join(texts), rects
 
+    # A selection runs from its anchor "a" to its focus "b", (pos, x, y) each
+    # in the display frame: on the first page from the earlier point to the
+    # end of the page, all of the pages in between, and on the last page from
+    # its start to the later point.
+    def _new_sel(self, anchor, style=Poppler.SelectionStyle.GLYPH):
+        return {"a": anchor, "b": anchor, "style": style, "rects": {}, "texts": {},
+                "text": "", "memo": {}}
+
+    def _sel_point(self, wx, wy):
+        """Widget point -> (pos, x, y) on the nearest page, clamped to it:
+        above a page is its start, below it (or in the gap after it) its end."""
+        c = self.canvas
+        if not c.rows or not self.pages:
+            return None
+        pos, px, py = c.widget_to_doc(wx, wy)
+        if pos >= len(self.sizes) or c.rects[pos] is None:
+            return None
+        W, H = self.sizes[pos]
+        if 0 <= py <= H:
+            return pos, min(max(px, 0.0), W), py
+        # the start / end of the page's text flow (Poppler's frame, rotated)
+        ref = self.pages[pos]
+        pw, ph = self._base_size(ref.src, ref.index)
+        q = (0.0, 0.0) if py < 0 else (pw, ph)
+        x, y = rotate_point(q[0], q[1], pw, ph, ref.rotation // 90)[:2]
+        return pos, float(x), float(y)
+
+    def _sel_span(self, ts, pos, a, b):
+        """_select_pp, remembered for the drag (the pages that do not hold
+        the focus come out the same on every pointer motion)."""
+        key = (pos, a, b)
+        r = ts["memo"].get(key)
+        if r is None:
+            if len(ts["memo"]) > 512:
+                ts["memo"].clear()
+            r = ts["memo"][key] = self._select_pp(pos, a, b, ts["style"])
+        return r
+
+    def _sel_update(self, ts):
+        """Recompute the rects and text of a selection from its anchor and focus."""
+        (pa, xa, ya), (pb, xb, yb) = ts["a"], ts["b"]
+        if pa > pb:         # (on one page, Poppler takes the points either way)
+            (pa, xa, ya), (pb, xb, yb) = (pb, xb, yb), (pa, xa, ya)
+        rects, texts = {}, {}
+        for pos in range(pa, pb + 1):
+            ref = self.pages[pos]
+            a = tuple(self._to_poppler(ref, xa, ya)) if pos == pa else (0.0, 0.0)
+            b = (tuple(self._to_poppler(ref, xb, yb)) if pos == pb else
+                 tuple(self._base_size(ref.src, ref.index)))
+            t, r = self._sel_span(ts, pos, a, b)
+            if r:
+                rects[pos] = r
+            if t:
+                texts[pos] = t
+        ts["rects"], ts["texts"] = rects, texts
+        if pa == pb:
+            ts["text"] = texts.get(pa, "")
+        else:
+            ts["text"] = "\n".join(t.rstrip("\n") for _p, t in sorted(texts.items())
+                                   if t.strip())
+        return ts
+
+    def _sel_extend(self, wx, wy):
+        """Move the focus of the selection being dragged to a widget point."""
+        ts = self.text_sel
+        p = self._sel_point(wx, wy)
+        if ts is None or p is None or p == ts["b"]:
+            return
+        ts["b"] = p
+        self._sel_update(ts)
+        self.canvas.queue_draw()
+
+    # Autoscroll while a text drag holds the pointer near or past the top /
+    # bottom (left / right) edge of the view, also when it does not move.
+    AUTOSCROLL_EDGE = 30            # px inside the view where it starts
+
+    def _autoscroll_speed(self):
+        """(dx, dy) in px/s for the last drag position: faster the farther
+        past the edge zone."""
+        if self._drag_xy is None:
+            return 0.0, 0.0
+        c = self.canvas
+
+        def axis(p, size):
+            e = min(self.AUTOSCROLL_EDGE, size / 4)
+            d = (p - (size - e)) if p > size - e else (p - e) if p < e else 0.0
+            return 0.0 if not d else (1 if d > 0 else -1) * min(150 + 20 * abs(d), 6000.0)
+        x, y = self._drag_xy
+        sx = axis(x, c.view_w) if c.content_w > c.view_w + 0.5 else 0.0
+        return sx, axis(y, c.view_h)
+
+    def _autoscroll_start(self):
+        if self._autoscroll_id or self._autoscroll_speed() == (0.0, 0.0):
+            return
+        self._autoscroll_t = None
+        self._autoscroll_id = GLib.timeout_add(16, self._autoscroll_tick)
+
+    def _autoscroll_stop(self):
+        if self._autoscroll_id:
+            GLib.source_remove(self._autoscroll_id)
+            self._autoscroll_id = 0
+
+    def _autoscroll_tick(self):
+        c = self.canvas
+        sx, sy = self._autoscroll_speed()
+        if self._press != "text" or self.text_sel is None or (not sx and not sy) \
+                or not c.get_mapped():
+            self._autoscroll_id = 0
+            return False
+        now = time.monotonic()
+        dt = 1 / 60 if self._autoscroll_t is None else min(now - self._autoscroll_t, 0.1)
+        self._autoscroll_t = now
+        hv, vv = c.hv(), c.vv()
+        c._configure(hv + sx * dt, vv + sy * dt)
+        going = abs(c.hv() - hv) + abs(c.vv() - vv) > 0.01
+        if not going and sy and c.layout_mode == "single":
+            # one page at a time: past the end of the page, go on to the next
+            step = 1 if sy > 0 else -1
+            if 0 <= self.current + step < len(self.pages):
+                going = True
+                if now - self._autoscroll_flip > 0.6:
+                    self._autoscroll_flip = now
+                    self.goto_page(self.current + step, at_end=step < 0)
+        self._sel_extend(*self._drag_xy)
+        if not going:
+            self._autoscroll_id = 0
+        return going
+
     def _select_all_text(self):
         if not self.pages:
             return
         W, H = self.sizes[self.current]
+        ts = self._new_sel((self.current, 0.0, 0.0))
         text, rects = self._select_text(self.current, 0, 0, W, H)
-        self.text_sel = {"pos": self.current, "p0": (0, 0), "p1": (W, H),
-                         "rects": rects, "text": text}
+        ts["b"] = (self.current, W, H)
+        if rects:
+            ts["rects"][self.current] = rects
+        if text:
+            ts["texts"][self.current] = text
+        ts["text"] = text
+        self.text_sel = ts
+        self._sel_anchor = ts["a"]
         self.canvas.queue_draw()
 
     def copy(self):
@@ -1743,11 +1913,15 @@ class PdfViewer(Viewer):
             return
         from . import translate_ui
         xs, ys = [], []
-        for rx, ry, rw, rh in ts["rects"]:
-            for px, py in ((rx, ry), (rx + rw, ry + rh)):
-                wx, wy = self.canvas.doc_to_widget(ts["pos"], px, py)
-                xs.append(wx)
-                ys.append(wy)
+        visible = set(self.canvas.visible_range())
+        for pos, rects in ts["rects"].items():
+            if pos not in visible:
+                continue
+            for rx, ry, rw, rh in rects:
+                for px, py in ((rx, ry), (rx + rw, ry + rh)):
+                    wx, wy = self.canvas.doc_to_widget(pos, px, py)
+                    xs.append(wx)
+                    ys.append(wy)
         r = translate_ui.bounds_rect(min(xs), min(ys), max(xs), max(ys)) if xs else None
         translate_ui.show(self.canvas, ts["text"], r, side_by_side=self.translate_document)
 
@@ -1774,8 +1948,13 @@ class PdfViewer(Viewer):
         if not ts or not ts["rects"]:
             return
         color = self.mk.highlight_color if kind == "highlight" else self.mk.stroke
-        it = Item(kind, points=[list(r) for r in ts["rects"]], stroke=color, text=ts["text"])
-        self.mk.add_item(ts["pos"], it, select=False)
+        # one markup per page the selection covers, one undo step for all
+        self.mk_begin_edit()
+        for pos, rects in sorted(ts["rects"].items()):
+            it = Item(kind, points=[list(r) for r in rects], stroke=color,
+                      text=ts["texts"].get(pos, ""))
+            self.pages[pos].items.append(it)
+        self.mk_changed()
         self.text_sel = None
         self.canvas.queue_draw()
 
@@ -2537,7 +2716,7 @@ class PdfViewer(Viewer):
             self._end_field_edit(True)
             self._recompute_sizes()
             self._search_reset()
-            self.text_sel = None
+            self.text_sel = self._sel_anchor = None
             self.current = min(self.current, max(len(self.pages) - 1, 0))
             c = self.canvas
             c.relayout()
@@ -2759,7 +2938,7 @@ class PdfViewer(Viewer):
         if self.mk.escape():
             return
         if self.text_sel:
-            self.text_sel = None
+            self.text_sel = self._sel_anchor = None
             self.canvas.queue_draw()
         elif self._explicit_sel:
             self.sel.unselect_all()

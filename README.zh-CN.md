@@ -158,10 +158,10 @@ wget https://github.com/Zdong104/View/releases/download/v0.3.2/view_0.3.2_all.de
 sudo dpkg -i view_0.3.2_all.deb && sudo apt -f install
 ```
 
-### Snap（edge 通道）
+### Snap
 
 ```bash
-sudo snap install view --edge && sudo snap connect view:raw-input
+sudo snap install view && sudo snap connect view:raw-input
 ```
 
 后半条命令用于让沙箱中的 snap 读取触控板数据以支持触控板签名；不执行的话，仍然可以用鼠标、手写笔或手指签名。如果已经安装了 snap，只需运行 `sudo snap connect view:raw-input`。和其他安装方式一样，触控板签名还需要把你的用户加入 `input` 组（`sudo usermod -aG input $USER`，然后注销并重新登录）。

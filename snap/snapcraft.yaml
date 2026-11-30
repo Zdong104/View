@@ -37,7 +37,7 @@ icon: data/io.github.zdong104.View.svg
 # carries GTK 4.22 / libadwaita 1.9 / GStreamer 1.28 / Python 3.14, which is
 # exactly what View is developed against.
 base: core26
-grade: devel
+grade: stable
 confinement: strict
 # lzo, not the default xz: every start reads Python, its modules and (when a
 # file is opened) numpy, Pillow, Poppler... from the squashfs, and xz is slow

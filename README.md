@@ -13,7 +13,7 @@
 ### Snap
 
 ```bash
-sudo snap install view --edge && sudo snap connect view:raw-input
+sudo snap install view && sudo snap connect view:raw-input
 ```
 
 ## What's new in 0.3.2
@@ -130,7 +130,7 @@ sudo dpkg -i view_0.3.2_all.deb && sudo apt -f install
 ### Snap
 
 ```bash
-sudo snap install view --edge && sudo snap connect view:raw-input
+sudo snap install view && sudo snap connect view:raw-input
 ```
 
 The second half lets the sandboxed snap read the touchpad for touchpad signing; without it you can still sign with the mouse, a pen or a finger. If you already installed the snap, just run `sudo snap connect view:raw-input`. Like every install, touchpad signing also needs your user in the `input` group (`sudo usermod -aG input $USER`, then log out and back in).

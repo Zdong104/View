@@ -298,7 +298,9 @@ def _track_characters(engine):
 
         def word_boxes(*args, **kw):
             try:
-                _crops, boxes, rec_res = args
+                # (3.10.1 added a fourth, which crops the classifier turned:
+                # classify() tracks those itself)
+                _crops, boxes, rec_res = args[:3]
                 out = []
                 for k, box in enumerate(boxes):
                     cuts = None

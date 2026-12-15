@@ -115,6 +115,9 @@ class TabHost(Gtk.Box):
         self.header.pack_end(Gtk.Button(icon_name="dialog-information-symbolic",
                                         tooltip_text=_("Inspector (Ctrl+I)"),
                                         action_name="win.inspector"))
+        self.header.pack_end(Gtk.Button(icon_name="list-add-symbolic",
+                                        tooltip_text=_("New Document"),
+                                        action_name="win.new-document"))
 
         self.toolbar = Adw.ToolbarView()
         self.toolbar.add_top_bar(self.header)
@@ -362,6 +365,23 @@ class TabHost(Gtk.Box):
             traceback.print_exc()
             self._show_error(e)
         self.refresh_title()
+
+    def new_document(self):
+        """A new, empty plain-text document in this (empty) tab."""
+        self._file_title = ""
+        try:
+            self.ensure_viewer("text").new_untitled()
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            self._show_error(e)
+        self.refresh_title()
+
+    def reopen(self, kind, files):
+        """Show this tab's document afresh in the viewer for `kind` (a new
+        document saved as, say, a spreadsheet)."""
+        self.release()
+        self.viewer = None
+        self.load_files(kind, files)
 
     def show_clipboard_image(self, pil_image):
         """Show a pasted image (as a new untitled image) in this tab."""

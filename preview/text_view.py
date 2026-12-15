@@ -29,7 +29,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Graphene, Gtk, Pango  # 
 
 from . import syntax  # noqa: E402
 from .i18n import _, N_, ngettext
-from .viewer_base import Viewer, file_info_section  # noqa: E402
+from .viewer_base import Viewer, file_info_section, kind_of  # noqa: E402
 from .runtime import replace_file
 
 LARGE_BYTES = 20 * 1024 * 1024        # above this: read-only, no highlighting
@@ -580,8 +580,9 @@ class TextViewer(Viewer):
         return self.gfile
 
     def get_title(self) -> str:
-        name = (self.gfile.get_basename() if self.gfile is not None else None) or _("Text")
-        if self.buf.get_modified() and not self.readonly:
+        name = (self.gfile.get_basename() if self.gfile is not None else _("Untitled")) \
+            or _("Text")
+        if self.has_unsaved_changes():
             name += _(" — Edited")
         return name
 
@@ -602,7 +603,23 @@ class TextViewer(Viewer):
         return s
 
     def has_unsaved_changes(self) -> bool:
-        return (not self.readonly) and self.buf.get_modified()
+        # (a new document still empty closes without asking)
+        return (not self.readonly) and self.buf.get_modified() and \
+            (self.gfile is not None or self.buf.get_char_count() > 0)
+
+    def new_untitled(self):
+        """A new, empty plain-text document (the + button), saved with Save As."""
+        self.gfile = None
+        self.language = "Plain Text"
+        self.act_wrap.set_state(GLib.Variant("b", True))
+        self.view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.view.set_editable(True)
+        self.buf.set_modified(False)
+        self._update_sensitivity()
+        self._update_status()
+        self.refresh_title()
+        if not self.compact:
+            GLib.idle_add(lambda: (self.view.grab_focus(), False)[1])
 
     def release(self):
         if not self._alive:
@@ -1213,7 +1230,24 @@ class TextViewer(Viewer):
             if self.gfile.get_parent() is not None:
                 dlg.set_initial_folder(self.gfile.get_parent())
         else:
+            # a new document: the name says its type (notes.md is Markdown)
             dlg.set_initial_name(_("Untitled.txt"))
+            folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS)
+            if not folder or not os.path.isdir(folder):
+                folder = GLib.get_home_dir()
+            dlg.set_initial_folder(Gio.File.new_for_path(folder))
+            filters = Gio.ListStore.new(Gtk.FileFilter)
+            for label, suffixes in ((_("Plain Text"), ("txt",)),
+                                    (_("Markdown"), ("md", "markdown")),
+                                    (_("All Files"), ())):
+                f = Gtk.FileFilter(name=label)
+                for suf in suffixes:
+                    f.add_suffix(suf)
+                if not suffixes:
+                    f.add_pattern("*")
+                filters.append(f)
+            dlg.set_filters(filters)
+            dlg.set_default_filter(filters.get_item(0))
 
         def done(d, res):
             try:
@@ -1222,35 +1256,54 @@ class TextViewer(Viewer):
                 if on_done:
                     on_done(False)
                 return
-            path = gf.get_path()
-            if path is None:
-                self.toast(_("Only local files are supported"))
-                if on_done:
-                    on_done(False)
-                return
-            try:
-                self._write(path)
-            except OSError as e:
-                self.toast(_("Could not save: {v}").format(v=e.strerror or e))
-                if on_done:
-                    on_done(False)
-                return
-            self.gfile = gf
-            self.buf.set_modified(False)
-            name = gf.get_basename() or ""
-            self.lexer = syntax.lexer_for(name, None, None) if self._can_highlight else None
-            self.language = self.lexer.name if self.lexer is not None else "Plain Text"
-            self._schedule_highlight(0)
-            try:
-                self.window.get_application().add_recent(gf)
-            except Exception:  # noqa: BLE001
-                pass
-            self.toast(_("Saved “{name}”").format(name=name))
-            self.refresh_title()
-            self._update_status()
+            # (closing: the tab goes away, so don't reopen it in another viewer)
+            ok = self.save_to(gf, reopen=on_done is None)
             if on_done:
-                on_done(True)
+                on_done(ok)
         dlg.save(self.get_root(), None, done)
+
+    def save_to(self, gf, reopen=True):
+        """Save As `gf`, which becomes this document's file; True if it worked.
+        Saved as Markdown, the preview appears; saved as a file another viewer
+        shows (a .csv...), the tab opens it there, as opening it would."""
+        path = gf.get_path()
+        if path is None:
+            self.toast(_("Only local files are supported"))
+            return False
+        try:
+            self._write(path)
+        except OSError as e:
+            self.toast(_("Could not save: {v}").format(v=e.strerror or e))
+            return False
+        self.gfile = gf
+        self.buf.set_modified(False)
+        name = gf.get_basename() or ""
+        self.lexer = syntax.lexer_for(name, None, None) if self._can_highlight else None
+        self.language = self.lexer.name if self.lexer is not None else "Plain Text"
+        self._schedule_highlight(0)
+        try:
+            self.window.get_application().add_recent(gf)
+        except Exception:  # noqa: BLE001
+            pass
+        ext = name[name.rfind("."):].lower() if "." in name else ""
+        if ext in (".md", ".markdown") and self._md is None and not self.compact:
+            self._setup_markdown()
+            if self._md is not None:
+                self._md_source(self._current_text())
+            if self._md is not None and self._md_mode == "preview":
+                self._md.view.grab_focus()          # (the source it had is hidden now)
+        self.toast(_("Saved “{name}”").format(name=name))
+        self.refresh_title()
+        self._update_status()
+        kind = kind_of(gf)
+        swap = getattr(self.window, "reopen", None)
+        if reopen and swap is not None and kind not in ("text", "unknown"):
+            def go():
+                if self._alive and getattr(self.window, "viewer", None) is self:
+                    swap(kind, [gf])
+                return False
+            GLib.idle_add(go, priority=GLib.PRIORITY_HIGH_IDLE)
+        return True
 
     # ===================================================================
     # Markdown: Source / Split / Preview

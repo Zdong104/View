@@ -1486,6 +1486,13 @@ def _ui(paths, res, shots=None):
                     traceback.print_exc()
                 res.fail("ui: PDF text selection", f"{type(e).__name__}: {e}")
             try:
+                res.ok("ui: new document, Save As (.md/.txt/.csv)",
+                       _ui_new_document(app, os.path.dirname(paths["text"]), pump))
+            except Exception as e:  # noqa: BLE001
+                if os.environ.get("PREVIEW_SELFTEST_TRACE"):
+                    traceback.print_exc()
+                res.fail("ui: new document", f"{type(e).__name__}: {e}")
+            try:
                 res.ok("ui: Markdown table widths (Chinese)", _ui_cjk_table(pump, shots))
             except Exception as e:  # noqa: BLE001
                 if os.environ.get("PREVIEW_SELFTEST_TRACE"):
@@ -1542,6 +1549,68 @@ def _ui(paths, res, shots=None):
 
     app.connect("activate", run_cases)
     app.run([sys.argv[0]])
+
+
+def _ui_new_document(app, d, pump):
+    """The + button: an empty untitled text document, which closes without
+    asking until something is typed; Save As makes it the file, shown as its
+    type would be (.md with the Markdown preview, .csv in the table viewer)."""
+    from gi.repository import Gio
+    from .app import MainWindow
+    from .i18n import _
+    win = MainWindow(app)
+    win.present()
+    wins = {win}            # (a new window each without tabs, Preferences)
+    try:
+        if win.lookup_action("new-document") is None:
+            raise RuntimeError("no win.new-document action")
+        out = []
+        for name in ("new.md", "new.txt", "new.csv"):
+            host = win.new_document()
+            wins.add(host.get_root())
+            pump(0.4)
+            v = host.viewer
+            if v is None or v.gfile is not None or host.is_dirty():
+                raise RuntimeError("no clean untitled document")
+            if host.get_root().get_focus() is not v.view:
+                raise RuntimeError("the new document doesn't have the focus")
+            v.buf.insert(v.buf.get_end_iter(), "# Title\n\na,b\n", -1)
+            pump(0.3)
+            if not host.is_dirty() or _("Untitled") not in host.titles()[0]:
+                raise RuntimeError(f"typing didn't mark it edited ({host.titles()[0]})")
+            path = os.path.join(d, name)
+            if not v.save_to(Gio.File.new_for_path(path)):
+                raise RuntimeError(f"Save As {name} failed")
+            pump(0.8)
+            with open(path, encoding="utf-8") as f:
+                if f.read() != "# Title\n\na,b\n":
+                    raise RuntimeError(f"{name} has the wrong text")
+            if host.is_dirty() or host.titles()[0] != name:
+                raise RuntimeError(f"after saving: {host.titles()[0]!r}")
+            got = type(host.viewer).__name__
+            if name.endswith(".md") and (host.viewer is not v or v._md is None):
+                raise RuntimeError("saved as .md without the Markdown preview")
+            if name.endswith(".txt") and (host.viewer is not v or v._md is not None):
+                raise RuntimeError("saved as .txt: not plain text")
+            if name.endswith(".csv") and host.kind != "table":
+                raise RuntimeError(f"saved as .csv, still in {got}")
+            out.append(f"{name}: {got}")
+        host = win.new_document()
+        wins.add(host.get_root())
+        pump(0.3)
+        tv, root = host.tab_view(), host.get_root()
+        n = tv.get_n_pages()
+        tv.close_page(host.page())                  # still empty: no question
+        pump(0.3)
+        if tv.get_n_pages() == n or root.get_visible_dialog() is not None:
+            raise RuntimeError("an empty new document asked before closing")
+        return ", ".join(out)
+    finally:
+        for w in wins:
+            if w is not None:
+                w._confirmed_close = True
+                w.destroy()
+        pump(0.2)
 
 
 CJK_TABLE = """# 表格

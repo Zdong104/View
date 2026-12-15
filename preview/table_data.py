@@ -192,7 +192,7 @@ class TableData:
         self.redo_stack: list[Command] = []
         self._undo_bytes = 0
         self._group: list[Command] | None = None
-        self._saved_marker: object = None
+        self._saved_marker = 0
         self.mut = 0
         self.listeners: list = []
 

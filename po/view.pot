@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: View\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-10 14:29-0500\n"
+"POT-Creation-Date: 2026-12-02 09:33-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -220,6 +220,9 @@ msgid "Move to Other Side"
 msgstr ""
 
 msgid "Close Other Tabs"
+msgstr ""
+
+msgid "New Document"
 msgstr ""
 
 msgid "Open Recent"
@@ -1285,12 +1288,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #, python-brace-format
-msgid "Save {n} Page…"
-msgid_plural "Save {n} Pages…"
-msgstr[0] ""
-msgstr[1] ""
+msgid "Link not opened: {uri}"
+msgstr ""
 
-msgid "Save the selected pages as a new PDF (Ctrl+S)"
+#, python-brace-format
+msgid "Could not open {uri}"
 msgstr ""
 
 msgid "Delete"
@@ -2574,6 +2576,12 @@ msgid "Saved “{v}”"
 msgstr ""
 
 msgid "Untitled.txt"
+msgstr ""
+
+msgid "Plain Text"
+msgstr ""
+
+msgid "Markdown"
 msgstr ""
 
 msgid "Source"

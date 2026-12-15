@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: View\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-10 14:29-0500\n"
+"POT-Creation-Date: 2026-12-02 09:33-0500\n"
 "PO-Revision-Date: 2026-10-26 15:40-0400\n"
 "Last-Translator: View contributors\n"
 "Language-Team: Simplified Chinese\n"
@@ -218,6 +218,9 @@ msgstr "移到另一侧"
 
 msgid "Close Other Tabs"
 msgstr "关闭其他标签页"
+
+msgid "New Document"
+msgstr "新建文档"
 
 msgid "Open Recent"
 msgstr "打开最近的文件"
@@ -1273,12 +1276,12 @@ msgid_plural "Recognizing text on {n} pages…"
 msgstr[0] "正在识别 {n} 页上的文字…"
 
 #, python-brace-format
-msgid "Save {n} Page…"
-msgid_plural "Save {n} Pages…"
-msgstr[0] "保存 {n} 页…"
+msgid "Link not opened: {uri}"
+msgstr "未打开链接：{uri}"
 
-msgid "Save the selected pages as a new PDF (Ctrl+S)"
-msgstr "将所选页面保存为新 PDF（Ctrl+S）"
+#, python-brace-format
+msgid "Could not open {uri}"
+msgstr "无法打开 {uri}"
 
 msgid "Delete"
 msgstr "删除"
@@ -2571,6 +2574,12 @@ msgstr "已保存“{v}”"
 msgid "Untitled.txt"
 msgstr "未命名.txt"
 
+msgid "Plain Text"
+msgstr "纯文本"
+
+msgid "Markdown"
+msgstr "Markdown"
+
 msgid "Source"
 msgstr "源码"
 
@@ -3055,6 +3064,14 @@ msgstr "将当前帧保存为 PNG"
 
 msgid "Could not save the frame"
 msgstr "无法保存当前帧"
+
+#, python-brace-format
+#~ msgid "Save {n} Page…"
+#~ msgid_plural "Save {n} Pages…"
+#~ msgstr[0] "保存 {n} 页…"
+
+#~ msgid "Save the selected pages as a new PDF (Ctrl+S)"
+#~ msgstr "将所选页面保存为新 PDF（Ctrl+S）"
 
 #~ msgid "Close Window"
 #~ msgstr "关闭窗口"

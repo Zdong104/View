@@ -365,6 +365,7 @@ class MainWindow(Adw.ApplicationWindow):
                          ("close", self.close),
                          ("close-tab", self.close_tab),
                          ("new-tab", lambda: self.add_tab()),
+                         ("new-document", self.new_document),
                          ("fullscreen", lambda: self.unfullscreen() if self.is_fullscreen()
                           else self.fullscreen()),
                          ("tab-move", lambda: self.move_to_new_window(self._menu_target())),
@@ -447,6 +448,18 @@ class MainWindow(Adw.ApplicationWindow):
         host.refresh_title()
         if select:
             tv.set_selected_page(page)
+        return host
+
+    def new_document(self):
+        """The + button: a new, empty plain-text document in the current tab
+        if it is empty, else in a new tab (a new window without tabs)."""
+        from .tabs import tabs_enabled
+        host = self.current_host()
+        if host is None or not host.is_empty():
+            host = (self.add_tab() if tabs_enabled() or host is None
+                    else MainWindow(self.get_application()).current_host())
+        host.new_document()
+        host.present()
         return host
 
     def select_host(self, host):
@@ -921,6 +934,7 @@ class PreviewApp(Adw.Application):
         s1 = Gio.Menu()
         s1.append(_("New Window"), "app.new-window")
         s1.append(_("New Tab"), "win.new-tab")
+        s1.append(_("New Document"), "win.new-document")
         s1.append(_("Open…"), "win.open")
         s1.append_submenu(_("Open Recent"), self.recent_menu)
         s1.append(_("New from Clipboard"), "app.new-from-clipboard")

@@ -79,6 +79,15 @@
     <keyword>STL</keyword>
   </keywords>
   <releases>
+    <release version="0.3.4" date="2026-12-15">
+      <description>
+        <p>Text recognition works with the newest RapidOCR.</p>
+        <ul>
+          <li>RapidOCR 3.10.1, which installing text recognition now downloads, changed how it reports character positions, and View could no longer place the recognized characters. It now works with both the old and the new version.</li>
+          <li>On Windows this is also the first build with the New Document button from 0.3.3.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.3" date="2026-12-15">
       <description>
         <p>Create a new document with the + button.</p>

@@ -16,6 +16,11 @@
 sudo snap install view && sudo snap connect view:raw-input
 ```
 
+## What's new in 0.3.4
+
+- **Text recognition works with the newest RapidOCR.** RapidOCR 3.10.1, which installing text recognition now downloads, changed how it reports character positions, and View could no longer place the recognized characters. It now works with both the old and the new version.
+- **Windows:** this is the first Windows build with the New Document button from 0.3.3.
+
 ## What's new in 0.3.3
 
 - **Create a new document.** The new **+** button in the header bar (or **New Document** in the menu) opens an empty plain-text document: in the current tab if it is empty, otherwise in a new tab. It closes without asking until you type something.
@@ -109,22 +114,22 @@ Earlier changes are listed on the [Releases](https://github.com/Zdong104/View/re
 
 ### Ubuntu / Debian (.deb)
 
-Download [`view_0.3.3_all.deb`](https://github.com/Zdong104/View/releases/download/v0.3.3/view_0.3.3_all.deb) (or grab it from the [Releases page](https://github.com/Zdong104/View/releases)), then:
+Download [`view_0.3.4_all.deb`](https://github.com/Zdong104/View/releases/download/v0.3.4/view_0.3.4_all.deb) (or grab it from the [Releases page](https://github.com/Zdong104/View/releases)), then:
 
 ```bash
-sudo apt install ./view_0.3.3_all.deb
+sudo apt install ./view_0.3.4_all.deb
 ```
 
 Or in one go:
 
 ```bash
-wget https://github.com/Zdong104/View/releases/download/v0.3.3/view_0.3.3_all.deb && sudo apt install ./view_0.3.3_all.deb
+wget https://github.com/Zdong104/View/releases/download/v0.3.4/view_0.3.4_all.deb && sudo apt install ./view_0.3.4_all.deb
 ```
 
 `apt` is recommended because it also installs the dependencies. If you prefer `dpkg`:
 
 ```bash
-sudo dpkg -i view_0.3.3_all.deb && sudo apt -f install
+sudo dpkg -i view_0.3.4_all.deb && sudo apt -f install
 ```
 
 ### Snap
@@ -145,9 +150,9 @@ The .deb installs that menu item for you when `python3-nautilus` is present (`ap
 
 ### Windows (**experimental**)
 
-Download [`View-Setup-0.3.3.exe`](https://github.com/Zdong104/View/releases/download/v0.3.3/View-Setup-0.3.3.exe) (installer) or [`View-0.3.3-windows-portable.zip`](https://github.com/Zdong104/View/releases/download/v0.3.3/View-0.3.3-windows-portable.zip) (no install). It is tested on a real Windows 11 laptop, but feedback is still very welcome. Touchpad signing works like on Linux: click the box or press **Space** and sign with one finger, no clicking. It needs a Precision Touchpad (most laptops since 2016); otherwise draw with the mouse or a pen.
+Download [`View-Setup-0.3.4.exe`](https://github.com/Zdong104/View/releases/download/v0.3.4/View-Setup-0.3.4.exe) (installer) or [`View-0.3.4-windows-portable.zip`](https://github.com/Zdong104/View/releases/download/v0.3.4/View-0.3.4-windows-portable.zip) (no install). It is tested on a real Windows 11 laptop, but feedback is still very welcome. Touchpad signing works like on Linux: click the box or press **Space** and sign with one finger, no clicking. It needs a Precision Touchpad (most laptops since 2016); otherwise draw with the mouse or a pen.
 
-**Updating from 0.1.6–0.1.9:** in those versions the background screenshot watcher kept View's files open, so Setup could stop without a message. The 0.2.0 installer stops the watcher itself, also when an older View starts the update. If an update still doesn't go through, end the background **View** process in Task Manager (or run `taskkill /F /IM View.exe`), then run `View-Setup-0.3.3.exe` again.
+**Updating from 0.1.6–0.1.9:** in those versions the background screenshot watcher kept View's files open, so Setup could stop without a message. The 0.2.0 installer stops the watcher itself, also when an older View starts the update. If an update still doesn't go through, end the background **View** process in Task Manager (or run `taskkill /F /IM View.exe`), then run `View-Setup-0.3.4.exe` again.
 
 The **first start after installing** can take 20 seconds or more while Windows checks each new file (the build isn't code-signed yet, see below). Later starts take about a second.
 
@@ -159,7 +164,7 @@ Text recognition (OCR) and translation each run in a small helper program, `ocr\
 
 View is also supported in Chrome as an extension.
 
-1. Download [`view-chrome-0.3.3.zip`](https://github.com/Zdong104/View/releases/download/v0.3.3/view-chrome-0.3.3.zip) and unzip it.
+1. Download [`view-chrome-0.3.4.zip`](https://github.com/Zdong104/View/releases/download/v0.3.4/view-chrome-0.3.4.zip) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
 3. To open local files, click **Details** on View and turn on **Allow access to file URLs**.
 

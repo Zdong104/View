@@ -1,2 +1,2 @@
 """View: a macOS-View-like document viewer for GNOME."""
-__version__ = "0.3.2"
+__version__ = "0.3.3"

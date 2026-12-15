@@ -79,6 +79,17 @@
     <keyword>STL</keyword>
   </keywords>
   <releases>
+    <release version="0.3.3" date="2026-12-15">
+      <description>
+        <p>Create a new document with the + button.</p>
+        <ul>
+          <li>The new + button in the header bar (also New Document in the menu) opens an empty plain-text document, in the current tab if it is empty, otherwise in a new tab. It closes without asking until you type something.</li>
+          <li>Save As decides how the new document is shown: saved as Markdown it gets the preview, saved as a .csv it opens in the table viewer.</li>
+          <li>Large spreadsheets no longer show as edited while they are still loading.</li>
+          <li>Chinese translations for the new strings and for the PDF link messages.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-11-28">
       <description>
         <p>PDF text selection scrolls across pages, and Shift+click extends it.</p>
